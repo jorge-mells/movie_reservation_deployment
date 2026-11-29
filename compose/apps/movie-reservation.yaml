@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
 services:
   movie_reservation:
-    image: ghcr.io/jorge-mells/movie_reservation_again@${IMAGE_TAG}
+    image: ${IMAGE}
     expose:
       - "${VIRTUAL_PORT:?Please provide service port}"
     depends_on:
@@ -16,7 +16,7 @@ services:
         volumes:
           - ./scripts/setup-db.sh:/scripts/setup-db.sh:z
     environment:
-      IMAGE_TAG: ${IMAGE_TAG:?Please provide the movie_reservation image tag as a sha256 hash(see .env.prod)}
+      IMAGE: ${IMAGE:?Please provide the movie_reservation image full path(see .env.prod)}
       DB_HOST: ${DB_HOST:?See .env.prod}
       DB_PORT: ${DB_PORT:?See .env.prod}
       DB_NAME: ${DB_NAME:?Please specify db name}
@@ -25,6 +25,8 @@ services:
       DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Please provide the root password for the initial root setup}
       DATABASE_URL: "mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}"
       SECRET_KEY: ${SECRET_KEY:?Please provide the secret key for the app. See app for details}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:?Please provide the bootstrap admin username}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Please provide the bootstrap admin password}
       # proxy env vars
       VIRTUAL_HOST: ${VIRTUAL_HOST:?Please provide service domain name}
       VIRTUAL_PORT: ${VIRTUAL_PORT:?Please provide service port}

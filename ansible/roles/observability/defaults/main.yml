@@ -1,0 +1,5 @@
+---
+observability_grafana_dest: '.'
+observability_grafana_dashboards:
+  - { id: 1860, revision: 46, name: node-exporter-full }
+  - { id: 21559, revision: 1, name: podman-exporter }

@@ -14,9 +14,12 @@
     mode: "0600"
   loop: "{{ run_env | dict2items }}"
 
+# NOTE: Mounted config file changes (e.g. otel-collector-config.yaml) require a manual container restart — `docker compose up` does not detect them.
 - name: Start regular docker compose services
   community.docker.docker_compose_v2:
     project_src: "{{ run_compose_dest }}"
     files:
       - "apps/{{ run_compose_app }}.yaml"
     env_files: "{{ [run_compose_dest + '/' + run_compose_env_file] if run_compose_env_file is defined else omit }}"
+    wait: true
+    wait_timeout: 120

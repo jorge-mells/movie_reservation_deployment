@@ -1,0 +1,22 @@
+---
+- name: Ensure Grafana config directory exists
+  ansible.builtin.file:
+    path: "{{ observability_grafana_dest }}"
+    state: directory
+    mode: "0755"
+    owner: "{{ ansible_facts['user_id'] }}"
+    group: "{{ ansible_facts['user_gid'] }}"
+
+- name: Download Grafana dashboards
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/{{ item.id }}/revisions/{{ item.revision }}/download"
+    dest: "{{ observability_grafana_dest }}/{{ item.name }}.json"
+    mode: "0644"
+  loop: "{{ observability_grafana_dashboards }}"
+
+- name: Point dashboards at the Prometheus datasource
+  ansible.builtin.replace:
+    path: "{{ observability_grafana_dest }}/{{ item.name }}.json"
+    regexp: '\$\{DS_PROMETHEUS\}'
+    replace: prometheus
+  loop: "{{ observability_grafana_dashboards }}"

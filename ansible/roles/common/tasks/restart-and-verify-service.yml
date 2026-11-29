@@ -1,0 +1,36 @@
+---
+- name: "Restart and verify — {{ common_service_config.name }}"  # noqa: name[template]
+  block:
+    - name: "Restart service — {{ common_service_config.name }}"  # noqa: name[template]
+      ansible.builtin.systemd:
+        name: "{{ common_service_config.name }}"
+        enabled: "{{ common_service_config.enabled | default(omit) }}"
+        state: "{{ common_service_config.state | default('restarted') }}"
+        scope: "{{ common_service_config.scope | default(omit) }}"
+      become: "{{ common_service_config.become | default(false) }}"
+
+    - name: "Verify service is running — {{ common_service_config.name }}"  # noqa: name[template]
+      ansible.builtin.systemd:
+        name: "{{ common_service_config.name }}"
+        scope: "{{ common_service_config.scope | default(omit) }}"
+      become: "{{ common_service_config.become | default(false) }}"
+      register: _service_state  # noqa: var-naming[no-role-prefix]
+      until: _service_state.status.ActiveState == 'active'
+      retries: 5
+      delay: 3
+
+  rescue:
+    - name: "Get recent journal output — {{ common_service_config.name }}"  # noqa: name[template]
+      ansible.builtin.command:
+        cmd: "journalctl -u {{ common_service_config.name }} --no-pager -n 50"
+      register: _journal  # noqa: var-naming[no-role-prefix]
+      changed_when: false
+      become: "{{ common_service_config.become | default(false) }}"
+
+    - name: "Fail with startup diagnostics — {{ common_service_config.name }}"  # noqa: name[template]
+      ansible.builtin.fail:
+        msg: |
+          {{ common_service_config.name }} failed to start.
+
+          Recent log output:
+          {{ _journal.stdout }}

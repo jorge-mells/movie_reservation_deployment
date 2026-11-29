@@ -20,13 +20,25 @@
           UID: "{{ ansible_facts['user_uid'] }}"
           VIRTUAL_HOST: "{{ _server['run_subdomains'] | map('regex_replace', '$', '.' + domain_name) | join(',') }}"
           SECRET_KEY: "{{ lookup('pipe', 'openssl rand -hex 32') }}"
+          ADMIN_USERNAME: "admin"
+          ADMIN_PASSWORD: "{{ lookup('pipe', 'pass show ansible/admin-password') }}"
           DB_ROOT_PASSWORD: "{{ lookup('pipe', 'pass show ansible/db-root-password') }}"
           DB_PASSWORD: "{{ lookup('pipe', 'pass show ansible/db-password') }}"
           LETSENCRYPT_EMAIL: "{{ letsencrypt_email }}"
           NODE_EXPORTER_PASSWORD: "{{ lookup('pipe', 'pass show ansible/node-exporter-password') }}"
           NODE_EXPORTER_HOST: "{{ hostvars[groups['terraform'][0]]['private_ip'] }}"
           GF_SECURITY_ADMIN_PASSWORD: "{{ lookup('pipe', 'pass show ansible/grafana-password') }}"
+          GRAFANA_DEST: "{{ ansible_facts['user_dir'] }}/grafana"
+          # otel config
+          OTEL_SERVICE_NAME: "{{ _server['run_compose_app'] | default('') }}"
+          OTEL_EXPORTER_OTLP_ENDPOINT: "{{ hostvars[groups['terraform'][0]]['private_ip'] }}:4318"
+          OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
+          OTEL_LOGS_EXPORTER: "otlp"
+          OTEL_TRACES_EXPORTER: "otlp"
+          OTEL_METRICS_EXPORTER: "otlp"
+          OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: true
       ansible.builtin.set_fact:
+        grafana_dest: "{{ _all_dynamic_env.GRAFANA_DEST }}"
         run_env: "{{ _server['run_env'] | combine(_all_dynamic_env | dict2items | selectattr('key', 'in', _server['dynamic_env']) | items2dict) }}"
 
     - name: Allow unprivileged processes to bind to port 80
@@ -79,16 +91,18 @@
             provider: selfsigned
 
   roles:
-    # - role: security
-    # - role: prometheus.prometheus.node_exporter
-    #   vars:
-    #     node_exporter_tls_server_config:
-    #       cert_file: /etc/node_exporter/tls.cert
-    #       key_file: /etc/node_exporter/tls.key
-    #     node_exporter_basic_auth_users:
-    #       randomuser: "{{ lookup('ansible.builtin.pipe', 'pass show ansible/node-exporter-password') }}"
-    #     node_exporter_listen_address: "{{ private_ip | mandatory }}:9100"
-    #   when: enable_node_exporter | default(false)
+    - role: security
+    - role: prometheus.prometheus.node_exporter
+      vars:
+        node_exporter_tls_server_config:
+          cert_file: /etc/node_exporter/tls.cert
+          key_file: /etc/node_exporter/tls.key
+        node_exporter_basic_auth_users:
+          randomuser: "{{ lookup('ansible.builtin.pipe', 'pass show ansible/node-exporter-password') }}"
+        node_exporter_listen_address: "{{ private_ip | mandatory }}:9100"
+      when: enable_node_exporter | default(false)
+    - role: podman-exporter
+      when: enable_node_exporter | default(false)
     - role: run
       vars:
         # NOTE: dynamic/shared role variables are defined here
@@ -98,8 +112,24 @@
         run_compose_dir: "{{ playbook_dir }}/../compose"
         run_github_token: "{{ lookup('ansible.builtin.pipe', 'gh auth token') }}"
         run_compose_env_file: ".env.prod"
+    - role: observability
+      vars:
+        observability_grafana_dest: "{{ grafana_dest }}"
+      when: setup_observability | default(false)
 
   post_tasks:
+    - name: Configure firewall ports
+      ansible.posix.firewalld:
+        port: "{{ item }}"
+        permanent: true
+        state: enabled
+        immediate: true
+      loop:
+        - "9100/tcp"
+        - "9882/tcp"
+      become: true
+      when: enable_node_exporter | default(false)
+
     - name: Fix node_exporter cert permissions
       become: true
       ansible.builtin.file:
@@ -113,8 +143,12 @@
       when: enable_node_exporter | default(false)
 
     - name: Restart node_exporter
-      become: true
-      ansible.builtin.systemd:
-        name: node_exporter
-        state: restarted
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: restart-and-verify-service
+      vars:
+        common_service_config:
+          name: node_exporter
+          state: restarted
+          become: true
       when: enable_node_exporter | default(false)

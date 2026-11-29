@@ -4,17 +4,27 @@ receivers:
     config:
       scrape_configs:
         - job_name: node_exporter
+          scrape_interval: 15s
           scheme: https
           tls_config:
             insecure_skip_verify: true
           basic_auth:
-            username: randomuser
+            username: randomuser # FIX: this is broken; parameterize this user
             password: ${NODE_EXPORTER_PASSWORD}
           static_configs:
             - targets:
                 - "${NODE_EXPORTER_HOST}:9100"
 
+  prometheus/podman_exporter: # WARN: think about tls and auth for these services later
+    config:
+      scrape_configs:
+        - job_name: podman_exporter
+          scrape_interval: 15s
+          static_configs:
+            - targets:
+                - "${NODE_EXPORTER_HOST}:9882"
+
 service:
   pipelines:
     metrics:
-      receivers: [prometheus/node_exporter]
+      receivers: [prometheus/node_exporter, prometheus/podman_exporter]

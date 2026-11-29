@@ -1,12 +1,90 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
-trap 'echo "An error occurred on $LINENO"' ERR
+trap 'echo "An error occurred on line $LINENO" >&2' ERR
 
 # parse args from SSH_ORIGINAL_COMMAND
-set -- $SSH_ORIGINAL_COMMAND
+set -- ${SSH_ORIGINAL_COMMAND:-}
 
-NEW_IMAGE_TAG="$1"
-cd {{ run_compose_dest }}
-sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${NEW_IMAGE_TAG}/" {{ run_compose_env_file }}
-docker compose --env-file {{ run_compose_env_file }} up -d
+ENV_FILE="{{ run_compose_env_file }}"
+APP_SERVICE="movie_reservation" # BUG: this shouldn't be hardcoded
+WAIT_TIMEOUT="120"
+
+cd "{{ run_compose_dest }}"
+
+compose() {
+  docker compose --project-directory . -f "apps/{{ run_compose_app }}.yaml" --env-file "$ENV_FILE" "$@"
+}
+
+run_alembic() {
+  compose run --rm --no-deps --entrypoint alembic "$APP_SERVICE" "$@"
+}
+
+current_image() {
+  sed -n 's|^IMAGE=||p' "$ENV_FILE"
+}
+
+set_image() {
+  sed -i "s|^IMAGE=.*|IMAGE=$1|" "$ENV_FILE"
+}
+
+deploy() {
+  local new_image="${1:?usage: deploy <image>}"
+  local expected running missing
+
+  expected=$(compose config --services | sort)
+  running=$(compose ps --status running --services | sort)
+  missing=$(comm -23 <(echo "$expected") <(echo "$running"))
+
+  if [[ -n "$missing" ]]; then
+    echo "Error: services not running: $missing" >&2
+    exit 1
+  fi
+
+  current_image > previous_image
+  # Record the current schema revision, using the currently deployed image
+  run_alembic current 2>/dev/null | awk 'NF {print $1}' | tail -n 1 > previous_revision
+
+  set_image "$new_image"
+
+  if ! compose up -d --wait --wait-timeout "$WAIT_TIMEOUT"; then
+    echo "Error: new image failed to become healthy, rolling back" >&2
+    rollback
+    exit 1
+  fi
+}
+
+rollback() {
+  local previous_image previous_revision
+
+  if [[ ! -s previous_image ]]; then
+    echo "Error: previous_image file missing or empty" >&2
+    exit 1
+  fi
+
+  previous_image=$(cat previous_image)
+  previous_revision=$(cat previous_revision 2>/dev/null || true)
+
+  # Downgrade with the image that's still set (the failed one),
+  # since only it contains the code to undo its own migrations
+  if [[ -n "$previous_revision" ]]; then
+    echo "Downgrading database to revision $previous_revision"
+    run_alembic downgrade "$previous_revision"
+  else
+    echo "Warning: no previous revision recorded, skipping database downgrade" >&2
+  fi
+
+  set_image "$previous_image"
+  compose up -d --wait --wait-timeout "$WAIT_TIMEOUT"
+}
+
+command="${1:-}"
+shift || true
+
+case "$command" in
+  deploy|rollback) "$command" "$@" ;;
+  *)
+    echo "Error: unknown command '${command}'. Allowed: deploy, rollback" >&2
+    exit 1
+    ;;
+esac

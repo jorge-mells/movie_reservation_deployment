@@ -28,34 +28,38 @@
   become: true
 
 - name: Enable and start the dnf-automatic timer
-  ansible.builtin.systemd:
-    name: dnf-automatic.timer
-    enabled: true
-    state: started
-  become: true
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: restart-and-verify-service
+  vars:
+    common_service_config:
+      name: dnf-automatic.timer
+      enabled: true
+      state: started
+      become: true
 
-- name: Install EPEL repository
-  ansible.builtin.dnf:
-    name: epel-release
-    state: present
-  when: ansible_facts["distribution"] == "CentOS"
+- name: Install and disable EPEL repository
   become: true
-  tags:
-    - molecule-idempotence-notest
+  when: ansible_facts["distribution"] == "CentOS"
+  block:
+    - name: Install EPEL repository
+      ansible.builtin.dnf:
+        name: epel-release
+        state: present
+
+    - name: Disable EPEL repo by default # noqa: risky-file-permissions
+      community.general.ini_file:
+        path: /etc/yum.repos.d/epel.repo
+        section: epel
+        option: enabled
+        value: "0"
 
 - name: Install Fail2ban
   ansible.builtin.dnf:
     name: fail2ban
     state: present
+    enablerepo: "{{ 'epel' if ansible_facts['distribution'] == 'CentOS' else omit }}"
   become: true
-
-- name: Remove EPEL
-  ansible.builtin.package:
-    name: epel-release
-    state: absent
-  become: true
-  tags:
-    - molecule-idempotence-notest
 
 - name: Configure Fail2ban
   ansible.builtin.copy:
@@ -67,11 +71,15 @@
   become: true # BUG: your tests currently don't catch this
 
 - name: Start and enable fail2ban
-  ansible.builtin.systemd:
-    name: fail2ban
-    state: started
-    enabled: true
-  become: true
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: restart-and-verify-service
+  vars:
+    common_service_config:
+      name: fail2ban
+      state: started
+      enabled: true
+      become: true
 
 - name: Install firewall
   ansible.builtin.dnf:
@@ -90,18 +98,13 @@
     - ssh
   become: true
 
-- name: Configure firewall ports
-  ansible.posix.firewalld:
-    port: "{{ item }}"
-    permanent: true
-    state: enabled
-  loop:
-    - "9100/tcp" # bad fix; create a variable later to allow hosts choose what firewall ports/services to open.
-  become: true
-
 - name: Start and enable firewalld
-  ansible.builtin.systemd:
-    name: firewalld
-    state: started
-    enabled: true
-  become: true
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: restart-and-verify-service
+  vars:
+    common_service_config:
+      name: firewalld
+      state: started
+      enabled: true
+      become: true

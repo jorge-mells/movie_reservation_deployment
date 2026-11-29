@@ -1,0 +1,3 @@
+---
+# Common utility role - no tasks run directly.
+# Use include_role with tasks_from to call specific utilities.

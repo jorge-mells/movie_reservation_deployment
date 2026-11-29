@@ -1,0 +1,18 @@
+---
+- name: Install prometheus-podman-exporter
+  ansible.builtin.dnf:
+    name: prometheus-podman-exporter
+    state: present
+    enablerepo: "{{ 'epel' if ansible_facts['distribution'] == 'CentOS' else omit }}"
+  become: true
+
+- name: Start and enable prometheus-podman-exporter (user service)
+  ansible.builtin.include_role:
+    name: common
+    tasks_from: restart-and-verify-service
+  vars:
+    common_service_config:
+      name: prometheus-podman-exporter
+      state: started
+      enabled: true
+      scope: user

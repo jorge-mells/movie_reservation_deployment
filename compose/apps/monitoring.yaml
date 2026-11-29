@@ -22,10 +22,13 @@ services:
       - VIRTUAL_HOST=${VIRTUAL_HOST:?Please provide service domain name}
       - VIRTUAL_PORT=${VIRTUAL_PORT:?Please provide service port}
       - LETSENCRYPT_HOST=${VIRTUAL_HOST:?Please provide service domain name} # NOTE: remove this to stop acme
+      - GRAFANA_DEST=${GRAFANA_DEST:?Please provide the directory of grafana dashboards}
       # otelcol params
-      - OTELCOL_EXTRA_ARGS=--config=file:/otel-lgtm/node-exporter-config.yaml
+      - OTELCOL_EXTRA_ARGS=--config=file:/otel-lgtm/otel-collector-extra-config.yaml
     volumes:
-      - ./apps/config/otel-collector-config.yaml:/otel-lgtm/node-exporter-config.yaml
+      - ./apps/config/otel-collector-config.yaml:/otel-lgtm/otel-collector-extra-config.yaml
+      - ./apps/config/dashboards-provisioning.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/custom.yaml:ro,Z
+      - ${GRAFANA_DEST}:/otel-lgtm/grafana/conf/provisioning/dashboards/custom:ro,Z
     depends_on:
       - reverseproxy
       - acme-companion

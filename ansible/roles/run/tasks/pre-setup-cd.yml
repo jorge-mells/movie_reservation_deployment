@@ -74,8 +74,6 @@
           Authorization: "Bearer {{ run_github_token }}"
           Accept: "application/vnd.github+json"
       register: run_deploy_pubkey_result
-      delegate_to: localhost
-      run_once: true
 
     - name: Set deploy public key fact
       ansible.builtin.set_fact:
