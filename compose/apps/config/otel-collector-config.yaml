@@ -27,4 +27,10 @@ receivers:
 service:
   pipelines:
     metrics:
-      receivers: [prometheus/node_exporter, prometheus/podman_exporter]
+      receivers:
+        [
+          otlp,
+          prometheus/collector,
+          prometheus/node_exporter,
+          prometheus/podman_exporter,
+        ]

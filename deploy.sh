@@ -5,6 +5,7 @@ set -euo pipefail
 trap "echo 'error: Script failed: see failed command'" ERR
 
 command="${1:?please provide a command(provision/configure/cleanup)}"
+shift
 
 provision() {
   printf "\nCreating servers....\n"
@@ -24,6 +25,16 @@ configure() {
   popd
 }
 
+smoke_test() {
+  printf "\n Smoke testing... \n"
+  k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" tests/smoke-test.js
+}
+
+stress_test() {
+  printf "\n Smoke testing... \n"
+  K6_WEB_DASHBOARD=true k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" tests/stress-test.js
+}
+
 cleanup() {
   # FIX: make an ansible playbook which does this cleanup better.
   truncate -s 0 ~/.ssh/virtual_known_hosts
@@ -35,4 +46,4 @@ cleanup() {
   popd
 }
 
-"$command"
+"$command" "$@"

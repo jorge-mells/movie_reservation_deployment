@@ -27,10 +27,19 @@ services:
       SECRET_KEY: ${SECRET_KEY:?Please provide the secret key for the app. See app for details}
       ADMIN_USERNAME: ${ADMIN_USERNAME:?Please provide the bootstrap admin username}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Please provide the bootstrap admin password}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:?Please provide the OpenTelemetry service name}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:?Please provide the OTLP collector endpoint}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:?Please provide the OTLP protocol}
+      OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:?Please provide the OTel logs exporter}
+      OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:?Please provide the OTel traces exporter}
+      OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:?Please provide the OTel metrics exporter}
+      OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: ${OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED:?Please enable or disable OTel logging auto-instrumentation}
+      OTEL_SEMCONV_STABILITY_OPT_IN: ${OTEL_SEMCONV_STABILITY_OPT_IN:?Please provide the semconv opt-in}
       # proxy env vars
       VIRTUAL_HOST: ${VIRTUAL_HOST:?Please provide service domain name}
       VIRTUAL_PORT: ${VIRTUAL_PORT:?Please provide service port}
       LETSENCRYPT_HOST: ${VIRTUAL_HOST:?Please provide service domain name} # NOTE: remove this to stop acme
+      FORWARDED_ALLOW_IPS: "*"
     healthcheck:
       test:
         [

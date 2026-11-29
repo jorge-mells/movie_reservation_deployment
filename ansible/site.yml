@@ -27,16 +27,18 @@
           LETSENCRYPT_EMAIL: "{{ letsencrypt_email }}"
           NODE_EXPORTER_PASSWORD: "{{ lookup('pipe', 'pass show ansible/node-exporter-password') }}"
           NODE_EXPORTER_HOST: "{{ hostvars[groups['terraform'][0]]['private_ip'] }}"
+          COLLECTOR_HOST: "{{ hostvars[groups['terraform'][1]]['private_ip'] }}"
           GF_SECURITY_ADMIN_PASSWORD: "{{ lookup('pipe', 'pass show ansible/grafana-password') }}"
           GRAFANA_DEST: "{{ ansible_facts['user_dir'] }}/grafana"
           # otel config
           OTEL_SERVICE_NAME: "{{ _server['run_compose_app'] | default('') }}"
-          OTEL_EXPORTER_OTLP_ENDPOINT: "{{ hostvars[groups['terraform'][0]]['private_ip'] }}:4318"
+          OTEL_EXPORTER_OTLP_ENDPOINT: "http://{{ hostvars[groups['terraform'][1]]['private_ip'] }}:4318"
           OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
           OTEL_LOGS_EXPORTER: "otlp"
           OTEL_TRACES_EXPORTER: "otlp"
           OTEL_METRICS_EXPORTER: "otlp"
-          OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: true
+          OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
+          OTEL_SEMCONV_STABILITY_OPT_IN: "http" # fixes the metric names for dashboards
       ansible.builtin.set_fact:
         grafana_dest: "{{ _all_dynamic_env.GRAFANA_DEST }}"
         run_env: "{{ _server['run_env'] | combine(_all_dynamic_env | dict2items | selectattr('key', 'in', _server['dynamic_env']) | items2dict) }}"
@@ -92,6 +94,15 @@
 
   roles:
     - role: security
+    - role: run
+      vars:
+        # NOTE: dynamic/shared role variables are defined here
+        run_domain_name: "{{ domain_name | mandatory }}"
+        run_hetzner_api_token: "{{ lookup('pipe', 'bw get item hcloud_token | jq -r .notes') }}"
+        run_dns: hetzner
+        run_compose_dir: "{{ playbook_dir }}/../compose"
+        run_github_token: "{{ lookup('ansible.builtin.pipe', 'gh auth token') }}"
+        run_compose_env_file: ".env.prod"
     - role: prometheus.prometheus.node_exporter
       vars:
         node_exporter_tls_server_config:
@@ -103,21 +114,21 @@
       when: enable_node_exporter | default(false)
     - role: podman-exporter
       when: enable_node_exporter | default(false)
-    - role: run
-      vars:
-        # NOTE: dynamic/shared role variables are defined here
-        run_domain_name: "{{ domain_name | mandatory }}"
-        run_hetzner_api_token: "{{ lookup('pipe', 'bw get item hcloud_token | jq -r .notes') }}"
-        run_dns: hetzner
-        run_compose_dir: "{{ playbook_dir }}/../compose"
-        run_github_token: "{{ lookup('ansible.builtin.pipe', 'gh auth token') }}"
-        run_compose_env_file: ".env.prod"
     - role: observability
       vars:
         observability_grafana_dest: "{{ grafana_dest }}"
       when: setup_observability | default(false)
 
   post_tasks:
+    - name: Configure firewall ports(collector)
+      ansible.posix.firewalld:
+        port: "4318/tcp"
+        permanent: true
+        state: enabled
+        immediate: true
+      become: true
+      when: setup_observability | default(false)
+
     - name: Configure firewall ports
       ansible.posix.firewalld:
         port: "{{ item }}"

@@ -34,3 +34,18 @@
       state: started
       enabled: true
       scope: user
+
+# NOTE: apparently if using rootless podman, if you're completely logged out all services scoped under your user are essentially stopped hence all containers are stopped since your podman socket is scoped under your user
+- name: Enable lingering so rootless containers survive logout
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ ansible_facts['user_id'] }}"
+    creates: "/var/lib/systemd/linger/{{ ansible_facts['user_id'] }}"
+  become: true
+
+- name: Restart rootless containers with a restart policy after reboot
+  ansible.builtin.systemd_service:
+    name: podman-restart.service
+    scope: user
+    enabled: true
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"

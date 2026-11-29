@@ -14,6 +14,12 @@
     mode: "0644"
   loop: "{{ observability_grafana_dashboards }}"
 
+- name: Copy local Grafana dashboards
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: "{{ observability_grafana_dest }}/"
+    mode: "0644"
+
 - name: Point dashboards at the Prometheus datasource
   ansible.builtin.replace:
     path: "{{ observability_grafana_dest }}/{{ item.name }}.json"

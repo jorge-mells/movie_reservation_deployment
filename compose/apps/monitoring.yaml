@@ -13,8 +13,8 @@ services:
   otel-lgtm:
     image: grafana/otel-lgtm
     ports:
-      - "4317:4317"
-      - "4318:4318"
+      - "${COLLECTOR_HOST}:4317:4317"
+      - "${COLLECTOR_HOST}:4318:4318"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GF_SECURITY_ADMIN_PASSWORD:?Please provide grafana admin password}
       - NODE_EXPORTER_PASSWORD=${NODE_EXPORTER_PASSWORD:?Please provide node exporter password}
@@ -23,6 +23,7 @@ services:
       - VIRTUAL_PORT=${VIRTUAL_PORT:?Please provide service port}
       - LETSENCRYPT_HOST=${VIRTUAL_HOST:?Please provide service domain name} # NOTE: remove this to stop acme
       - GRAFANA_DEST=${GRAFANA_DEST:?Please provide the directory of grafana dashboards}
+      - COLLECTOR_HOST=${COLLECTOR_HOST:?Please provide the private ip address of this host}
       # otelcol params
       - OTELCOL_EXTRA_ARGS=--config=file:/otel-lgtm/otel-collector-extra-config.yaml
     volumes:
