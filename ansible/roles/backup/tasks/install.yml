@@ -1,0 +1,36 @@
+---
+- name: Install archive tools
+  ansible.builtin.dnf:
+    name:
+      - bzip2   # restic (.bz2)
+      - tar     # resticprofile (.tar.gz)
+      - gzip
+    state: present
+  become: true
+
+- name: Download restic
+  ansible.builtin.get_url:
+    url: https://github.com/restic/restic/releases/download/v0.19.1/restic_0.19.1_linux_amd64.bz2
+    dest: /tmp/restic.bz2
+    mode: "0644"
+    checksum: sha256:https://github.com/restic/restic/releases/download/v0.19.1/SHA256SUMS
+
+- name: Install restic
+  ansible.builtin.shell: bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod 0755 /usr/local/bin/restic
+  changed_when: true
+  become: true
+
+- name: Download resticprofile
+  ansible.builtin.get_url:
+    url: https://github.com/creativeprojects/resticprofile/releases/download/v0.33.1/resticprofile_0.33.1_linux_amd64.tar.gz
+    dest: /tmp/resticprofile.tar.gz
+    mode: "0644"
+    checksum: sha256:https://github.com/creativeprojects/resticprofile/releases/download/v0.33.1/checksums.txt
+
+- name: Install resticprofile
+  ansible.builtin.unarchive:
+    src: /tmp/resticprofile.tar.gz
+    dest: /usr/local/bin
+    remote_src: true
+    include: [resticprofile]
+  become: true

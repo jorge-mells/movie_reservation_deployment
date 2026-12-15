@@ -7,6 +7,7 @@ services:
       - "dbdata:/var/lib/mysql"
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Please provide the root password for the initial root setup}
+    oom_score_adj: 200 # NOTE: this is a fix for a crun/podman issue. remove it after sometime; retry the compose and if it works move on, otherwise just keep it. for more info, see scenarios.md
     healthcheck:
       test:
         [
@@ -18,6 +19,21 @@ services:
       retries: 5
     networks:
       - database
+
+  db_backup:
+    image: mysql:26.7.0@sha256:893418c8a7a34c60d2d961cc30ef136095da141478562ed2101ae3f5faba9c3f
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles:
+      - backup
+    networks:
+      - database
+    environment:
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?Please provide the backup user password}
+    volumes:
+      - ./scripts/backup-utils.sh:/usr/local/bin/backup-utils.sh:ro,Z
+    entrypoint: ["sh", "/usr/local/bin/backup-utils.sh"]
 
 volumes:
   dbdata:

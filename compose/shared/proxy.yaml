@@ -19,7 +19,7 @@ services:
       - external
 
   acme-companion:
-    image: nginxproxy/acme-companion
+    image: nginxproxy/acme-companion:2.8@sha256:175bf2fd624e729cb6d6380f980a5f6929c187ff401a8c2c3e654fbc49923cc7
     volumes_from:
       - reverseproxy
     volumes:

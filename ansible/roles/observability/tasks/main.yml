@@ -26,3 +26,22 @@
     regexp: '\$\{DS_PROMETHEUS\}'
     replace: prometheus
   loop: "{{ observability_grafana_dashboards }}"
+
+- name: Ensure Grafana alerting provisioning dir exists
+  ansible.builtin.file:
+    path: "{{ observability_grafana_dest }}/alerting"
+    state: directory
+    mode: "0755"
+
+- name: Write Grafana Discord alerting config
+  ansible.builtin.template:
+    src: discord-alerting.yaml.j2
+    dest: "{{ observability_grafana_dest }}/alerting/discord-alerting.yaml"
+    mode: "0640"
+  no_log: true
+
+- name: Write Grafana backup alert rules
+  ansible.builtin.copy:
+    src: backup-alerts.yaml
+    dest: "{{ observability_grafana_dest }}/alerting/backup-alerts.yaml"
+    mode: "0644"

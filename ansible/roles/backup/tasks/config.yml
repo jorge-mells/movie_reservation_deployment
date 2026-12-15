@@ -1,0 +1,36 @@
+---
+- name: Create resticprofile config directory
+  ansible.builtin.file:
+    path: ~/.config/resticprofile
+    state: directory
+    mode: "0700"
+
+- name: Write backup secrets
+  ansible.builtin.template:
+    src: secrets.env.j2
+    dest: ~/.config/resticprofile/secrets.env
+    mode: "0600"
+  no_log: true
+
+- name: Write resticprofile config
+  ansible.builtin.template:
+    src: profiles.yaml.j2
+    dest: ~/.config/resticprofile/profiles.yaml
+    mode: "0644"
+
+- name: Schedule backups
+  ansible.builtin.command: resticprofile schedule --all
+  changed_when: true
+
+- name: Ensure ~/bin exists
+  ansible.builtin.file:
+    path: "{{ ansible_facts['user_dir'] }}/bin"
+    state: directory
+    mode: "0750"
+
+- name: Write restore script
+  ansible.builtin.template:
+    src: restore-db.sh.j2
+    dest: "{{ ansible_facts['user_dir'] }}/bin/restore-db.sh"
+    mode: "0750"
+    validate: bash -n %s

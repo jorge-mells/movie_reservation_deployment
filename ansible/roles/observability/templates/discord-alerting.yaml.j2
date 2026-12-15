@@ -1,0 +1,23 @@
+# Grafana alerting provisioning: Discord contact point.
+# Rendered by ansible.builtin.template to
+#   /etc/grafana/provisioning/alerting/discord-alerting.yaml
+#
+# Required variables:
+#   grafana_discord_webhook_url: Discord channel webhook URL (treat as a secret)
+#
+# Alert rules send here directly via `notification_settings.receiver: discord`
+# (simplified routing, Grafana 11+), so Grafana's notification policy tree is
+# left alone and stays editable in the UI.
+
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: discord
+    receivers:
+      - uid: discord
+        type: discord
+        settings:
+          url: "{{ observability_discord_webhook_url }}"
+          use_discord_username: false
+        disableResolveMessage: false   # also post when the alert resolves

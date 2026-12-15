@@ -14,6 +14,11 @@
     mode: "0600"
   loop: "{{ run_env | dict2items }}"
 
+- name: Restore db if enabled
+  ansible.builtin.command: "{{ run_restore_script_path }}"
+  when: run_enable_restore | default(false) | bool
+  changed_when: true
+
 # NOTE: Mounted config file changes (e.g. otel-collector-config.yaml) require a manual container restart — `docker compose up` does not detect them.
 - name: Start regular docker compose services
   community.docker.docker_compose_v2:

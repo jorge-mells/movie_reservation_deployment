@@ -92,6 +92,35 @@ resource "hcloud_server" "vms" {
   }
 }
 
+resource "minio_s3_bucket" "backups" {
+  bucket         = "jorgemells-backup-bucket"
+  acl            = "private"
+  object_locking = false
+}
+
+resource "minio_s3_bucket_versioning" "backups" { # ensures objects with same name do not delete but just create a new version so you don't accidentally delete backups
+  bucket = minio_s3_bucket.backups.bucket
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "minio_s3_bucket_lifecycle" "backups" {
+  bucket = minio_s3_bucket_versioning.backups.bucket
+  rule {
+    id = "expire-old-versions"
+    noncurrent_version_expiration {
+      noncurrent_days = 30 # ensures versions expire after 30 days
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7 # ensures fragments from interrupted uploads get deleted after sometime
+    }
+    expiration {
+      expired_object_delete_marker = true # ensures markers to old versions also get deleted
+    }
+  }
+}
+
 resource "ansible_host" "vm" {
   for_each = local.servers
 
@@ -109,5 +138,10 @@ resource "ansible_host" "vm" {
 resource "ansible_group" "terraform" {
   name = "terraform"
   variables = {
+    backup_s3_bucket_info = {
+      bucket   = minio_s3_bucket.backups.bucket
+      region   = var.backup_region
+      endpoint = "${var.backup_region}.your-objectstorage.com"
+    }
   }
 }

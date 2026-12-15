@@ -47,6 +47,12 @@ deploy() {
 
   set_image "$new_image"
 
+  echo "Taking pre-deploy backup..."
+  if ! resticprofile -n prod-db backup --tag pre-deploy; then # FIX: template prod-db profile instead of hardcoding
+    echo "Pre-deploy backup failed, aborting deploy." >&2
+    exit 1
+  fi
+
   if ! compose up -d --wait --wait-timeout "$WAIT_TIMEOUT"; then
     echo "Error: new image failed to become healthy, rolling back" >&2
     rollback

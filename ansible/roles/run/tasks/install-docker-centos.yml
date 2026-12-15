@@ -35,7 +35,8 @@
       enabled: true
       scope: user
 
-# NOTE: apparently if using rootless podman, if you're completely logged out all services scoped under your user are essentially stopped hence all containers are stopped since your podman socket is scoped under your user
+      # NOTE: apparently if using rootless podman, if you're completely logged out all services scoped under your user are
+      # essentially stopped hence all containers are stopped since your podman socket is scoped under your user
 - name: Enable lingering so rootless containers survive logout
   ansible.builtin.command:
     cmd: "loginctl enable-linger {{ ansible_facts['user_id'] }}"

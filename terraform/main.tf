@@ -5,5 +5,6 @@
 # }
 
 module "hetzner" {
-  source = "./hetzner"
+  source        = "./hetzner"
+  backup_region = local.backup_region
 }

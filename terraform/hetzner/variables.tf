@@ -38,6 +38,11 @@ variable "vm_info" {
   }
 }
 
+variable "backup_region" {
+  type        = string
+  description = "Hetzner Object Storage location for backups (fsn1, nbg1, hel1)"
+}
+
 locals {
   prefix                     = parseint(split("/", var.network_info.cidr)[1], 10)
   max_usable_ips             = pow(2, 32 - local.prefix) - 2

@@ -1,0 +1,34 @@
+version: "1"
+
+prod-db:
+  repository: "s3:https://{{ backup_s3_endpoint }}/{{ backup_s3_bucket }}/prod-db"
+  env-file: "{{ ansible_facts['user_dir'] }}/.config/resticprofile/secrets.env"
+  initialize: true
+  prometheus-save-to-file: "{{ node_exporter_textfile_dir }}/resticprofile.prom"
+  env:
+    AWS_DEFAULT_REGION: "{{ backup_s3_region }}"
+    DOCKER_HOST: "unix:///run/user/{{ ansible_facts['user_uid'] }}/podman/podman.sock"
+
+  backup:
+    extended-status: true
+    run-before:
+      - "echo APP_IMAGE=$(grep '^IMAGE=' {{ backup_compose_dest }}/.env.prod | cut -d= -f2-) >> {{ '{{ env }}' }}"
+    stdin-command: "docker compose --project-directory {{ backup_compose_dest }} --env-file {{ backup_compose_dest }}/.env.prod -f {{ backup_compose_dest }}/{{ backup_compose_db_file }} run --rm -T --no-deps {{ backup_db_backup_service_name }}"
+    stdin-filename: prod.sql
+    tag:
+      - prod-db
+      - "$APP_IMAGE"
+    schedule: "*-*-* 03:00:00"
+    schedule-permission: user_logged_on
+
+  retention:
+    after-backup: true
+    keep-daily: 14
+    keep-weekly: 8
+    keep-monthly: 12
+    keep-yearly: 3
+    prune: true
+
+  check:
+    schedule: "Sun *-*-* 04:00:00"
+    schedule-permission: user_logged_on
