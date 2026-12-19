@@ -1,0 +1,100 @@
+# Grafana alerting provisioning: backup alerts from resticprofile's textfile metrics.
+# Mount into Grafana at /etc/grafana/provisioning/alerting/backup-alerts.yaml
+#
+# If you deploy this with ansible.builtin.template, Grafana's own {{ ... }}
+# placeholders in the annotations clash with Jinja. Either deploy it with
+# ansible.builtin.copy, or wrap the file body in {% raw %} ... {% endraw %}.
+#
+# Requires a Prometheus datasource provisioned with the fixed uid "prometheus"
+# and the "discord" contact point (discord-alerting.yaml).
+
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: backups
+    folder: Backups
+    interval: 5m
+    rules:
+      # ---------------------------------------------------------------------
+      # Last backup run reported failure (0) or warning (1). 2 = success.
+      # ---------------------------------------------------------------------
+      - uid: backup-prod-db-failed
+        title: prod-db backup failed
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: resticprofile_backup_status{profile="prod-db"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [2] }
+        noDataState: Alerting        # metric missing = something is broken
+        execErrState: Error
+        for: 0s                      # a failed backup is already a fact; alert at once
+        notification_settings:
+          receiver: discord
+        labels:
+          severity: critical
+          service: backup
+        annotations:
+          summary: "prod-db backup did not succeed (status {{ $values.B }})"
+          description: "resticprofile reported status {{ $values.B }} (0=fail, 1=warning, 2=success). Check the resticprofile logs on the server."
+
+      # ---------------------------------------------------------------------
+      # No backup run for more than 26h (daily 03:00 schedule + margin).
+      # Catches a schedule that silently stopped running.
+      # ---------------------------------------------------------------------
+      - uid: backup-prod-db-stale
+        title: prod-db backup is stale
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: time() - resticprofile_backup_time_seconds{profile="prod-db"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [93600] }   # 26 hours
+        noDataState: Alerting
+        execErrState: Error
+        for: 15m
+        notification_settings:
+          receiver: discord
+        labels:
+          severity: critical
+          service: backup
+        annotations:
+          summary: "No prod-db backup for {{ humanizeDuration $values.B.Value }}"
+          description: "The last backup run was over 26 hours ago. The schedule may have stopped, or the metrics file is no longer updated."

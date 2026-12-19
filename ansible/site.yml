@@ -1,4 +1,15 @@
 ---
+- name: Preflight checks
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require ansible-core 2.22+
+      ansible.builtin.assert:
+        that: ansible_version.full is version('2.22', '>=')
+        fail_msg: >-
+          This playbook requires ansible-core >= 2.22
+          (found {{ ansible_version.full }})
+
 - name: Run Main tasks
   hosts: terraform
   gather_facts: true
@@ -29,6 +40,7 @@
           NODE_EXPORTER_HOST: "{{ hostvars[groups['terraform'][0]]['private_ip'] }}"
           COLLECTOR_HOST: "{{ hostvars[groups['terraform'][1]]['private_ip'] }}"
           GF_SECURITY_ADMIN_PASSWORD: "{{ lookup('pipe', 'pass show ansible/grafana-password') }}"
+          GF_SERVER_ROOT_URL: "https://{{ _server['run_subdomains'] | first }}.{{ domain_name }}"
           GRAFANA_DEST: "{{ ansible_facts['user_dir'] }}/grafana"
           # otel config
           OTEL_SERVICE_NAME: "{{ _server['run_compose_app'] | default('') }}"
@@ -39,6 +51,8 @@
           OTEL_METRICS_EXPORTER: "otlp"
           OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "true"
           OTEL_SEMCONV_STABILITY_OPT_IN: "http" # fixes the metric names for dashboards
+          # backup vars
+          BACKUP_DB_PASSWORD: "{{ lookup('pipe', 'pass show ansible/backup-db-password') }}"
       ansible.builtin.set_fact:
         grafana_dest: "{{ _all_dynamic_env.GRAFANA_DEST }}"
         run_env: "{{ _server['run_env'] | combine(_all_dynamic_env | dict2items | selectattr('key', 'in', _server['dynamic_env']) | items2dict) }}"
@@ -92,17 +106,46 @@
             privatekey_path: /etc/node_exporter/tls.key
             provider: selfsigned
 
+    - name: Validate cli_enable_restore
+      ansible.builtin.assert:
+        that: >-
+          (cli_enable_restore | default(false) | string | lower)
+          in ['true', 'false', 'yes', 'no', '1', '0']
+        fail_msg: >-
+          cli_enable_restore must be true or false
+          (got '{{ cli_enable_restore | default(false) }}')
+
+    - name: Set enable_restore on server 0 only
+      ansible.builtin.set_fact:
+        run_enable_restore: "{{ cli_enable_restore | default(false) | bool }}"
+      when: inventory_hostname == groups['terraform'][0]
+
   roles:
     - role: security
+    - role: backup
+      vars:
+        backup_s3_bucket: "{{ backup_s3_bucket_info.bucket }}"
+        backup_s3_endpoint: "{{ backup_s3_bucket_info.endpoint }}"
+        backup_s3_region: "{{ backup_s3_bucket_info.region }}"
+        backup_s3_access_key: >-
+          {{ lookup('pipe', "bw get item s3_keys | jq -r --arg n S3_ACCESS_KEY '.fields[] | select(.name == $n) | .value'") }}
+        backup_s3_secret_key: >-
+          {{ lookup('pipe', "bw get item s3_keys | jq -r --arg n S3_SECRET_KEY '.fields[] | select(.name == $n) | .value'") }}
+        backup_restic_password: "{{ lookup('ansible.builtin.pipe', 'pass show ansible/restic-password') }}"
+        backup_db_root_password: "{{ lookup('pipe', 'pass show ansible/db-root-password') }}"
+        backup_db_password: "{{ lookup('pipe', 'pass show ansible/backup-db-password') }}"
+        backup_db_backup_service_name: "db_backup"
+      when: enable_backup | default(false)
     - role: run
       vars:
         # NOTE: dynamic/shared role variables are defined here
         run_domain_name: "{{ domain_name | mandatory }}"
-        run_hetzner_api_token: "{{ lookup('pipe', 'bw get item hcloud_token | jq -r .notes') }}"
+        run_hetzner_api_token: "{{ lookup('pipe', 'bw --nointeraction get notes hcloud_token') }}"
         run_dns: hetzner
         run_compose_dir: "{{ playbook_dir }}/../compose"
         run_github_token: "{{ lookup('ansible.builtin.pipe', 'gh auth token') }}"
         run_compose_env_file: ".env.prod"
+        run_restore_script_path: "{{ ansible_facts['user_dir'] }}/bin/restore-db.sh"
     - role: prometheus.prometheus.node_exporter
       vars:
         node_exporter_tls_server_config:
@@ -152,6 +195,30 @@
         - /etc/node_exporter/tls.key
         - /etc/node_exporter/tls.cert
       when: enable_node_exporter | default(false)
+
+    - name: Install acl tools
+      ansible.builtin.dnf:
+        name: acl
+        state: present
+      become: true
+      when: enable_node_exporter | default(false)
+
+    - name: Allow writing node_exporter textfile metrics
+      ansible.posix.acl:
+        path: "{{ node_exporter_textfile_dir }}"
+        entity: "{{ ansible_facts['user_id'] }}"
+        etype: user
+        permissions: rwx
+        state: present
+      become: true
+      when: enable_node_exporter | default(false)
+
+    - name: Test run a backup/initialise backup state
+      ansible.builtin.command: resticprofile -n prod-db backup
+      when:
+        - enable_backup | default(false) | bool
+        - not (run_enable_restore | default(false) | bool)
+      changed_when: true
 
     - name: Restart node_exporter
       ansible.builtin.include_role:

@@ -11,6 +11,8 @@ run_compose_dest: "{{ ansible_facts['user_dir'] }}/compose"
 run_env: {}
 # relative path to env file in compose directory
 run_compose_env_file: ~
+# whether to start a service or not
+run_compose_start: true
 
 run_ansible_user: "{{ ansible_env.USER }}"
 run_ansible_user_homedir: "{{ ansible_env.HOME }}"

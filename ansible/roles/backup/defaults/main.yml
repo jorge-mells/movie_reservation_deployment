@@ -1,0 +1,16 @@
+backup_s3_bucket: ~
+backup_s3_endpoint: ~
+backup_s3_region: ~
+backup_s3_access_key: ~
+backup_s3_secret_key: ~
+backup_restic_password: ~
+backup_db_root_password: ~
+backup_db_password: ~
+backup_compose_dest: "{{ ansible_facts['user_dir'] }}/compose" # where the db compose container info is stored
+backup_compose_env_file: ".env.prod"
+backup_db_backup_service_name: ~
+backup_compose_db_file: "shared/db.yaml"
+backup_compose_app_file: "apps/movie-reservation.yaml"
+backup_db_service_name: "db"
+backup_mysql_database: "prod"
+backup_db_init_path: "scripts/setup-db.sh"

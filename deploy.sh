@@ -4,7 +4,7 @@
 set -euo pipefail
 trap "echo 'error: Script failed: see failed command'" ERR
 
-command="${1:?please provide a command(provision/configure/cleanup)}"
+command="${1:?please provide a command(provision/configure/restore/cleanup/smoke_test/stress_test/restore_test)}"
 shift
 
 provision() {
@@ -25,14 +25,27 @@ configure() {
   popd
 }
 
+restore() {
+  printf "\nRestoring servers...\n"
+  pushd ansible/
+  ansible-galaxy install -r requirements.yml
+  ansible-playbook site.yml -e cli_enable_restore=true
+  popd
+}
+
 smoke_test() {
   printf "\n Smoke testing... \n"
   k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" tests/smoke-test.js
 }
 
 stress_test() {
-  printf "\n Smoke testing... \n"
+  printf "\n Stress testing... \n"
   K6_WEB_DASHBOARD=true k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" tests/stress-test.js
+}
+
+restore_test() {
+  printf "\n Setup restore test... \n"
+  k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" -e MODE="$3" tests/restore-test.js
 }
 
 cleanup() {

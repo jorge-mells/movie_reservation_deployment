@@ -1,0 +1,6 @@
+---
+- name: Install restic and resticprofile
+  ansible.builtin.import_tasks: install.yml
+
+- name: Configure backups
+  ansible.builtin.import_tasks: config.yml

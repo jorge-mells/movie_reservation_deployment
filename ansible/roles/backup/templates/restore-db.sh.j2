@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export DOCKER_HOST="unix:///run/user/{{ ansible_facts['user_uid'] }}/podman/podman.sock"
+env_file="{{ backup_compose_dest }}/.env.prod"
+
+compose() {
+  docker compose --project-directory {{ backup_compose_dest }} \
+    --env-file "$env_file" "$@"
+}
+
+snapshot=$(resticprofile --quiet --name prod-db snapshots --tag prod-db --json \
+  | jq 'sort_by(.time) | last')
+snapshot_id=$(jq -r '.id' <<<"$snapshot")
+app_image=$(jq -r '.tags[] | select(. != "prod-db")' <<<"$snapshot")
+[[ -n "$app_image" ]] || { echo "snapshot $snapshot_id has no image tag" >&2; exit 1; }
+
+sed -i "s|^IMAGE=.*|IMAGE=${app_image}|" "$env_file"
+
+compose -f {{ backup_compose_dest }}/{{ backup_compose_db_file }} \
+  up -d --wait {{ backup_db_service_name }}
+
+# FIX: this is a bit hacky bro. think of a better way to do this later but first make it work
+{ echo 'set -a'; grep -vE '^(UID|EUID|PPID)=' {{ backup_compose_dest }}/.env.prod; echo 'set +a'; cat {{ backup_compose_dest }}/{{ backup_db_init_path }}; } \
+  | compose -f {{ backup_compose_dest }}/{{ backup_compose_db_file }} \
+  run --rm --no-deps -T --entrypoint sh {{ backup_db_service_name }} -s
+
+resticprofile --quiet --name prod-db dump "$snapshot_id" /prod.sql \
+  | compose -f {{ backup_compose_dest }}/{{ backup_compose_db_file }} \
+    exec -T {{ backup_db_service_name }} sh -c \
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -h 127.0.0.1 -uroot {{ backup_mysql_database }}'
