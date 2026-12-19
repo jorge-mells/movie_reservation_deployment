@@ -9,7 +9,7 @@
   ansible.builtin.lineinfile:
     path: "{{ run_compose_dest }}/{{ run_compose_env_file }}"
     regexp: "^{{ item.key }}="
-    line: "{{ item.key }}={{ item.value }}"
+    line: "{{ item.key }}={{ item.value | quote }}"
     create: true
     mode: "0600"
   loop: "{{ run_env | dict2items }}"

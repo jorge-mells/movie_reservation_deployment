@@ -213,6 +213,13 @@
       become: true
       when: enable_node_exporter | default(false)
 
+    - name: Test run a backup/initialise backup state
+      ansible.builtin.command: resticprofile -n prod-db backup
+      when:
+        - enable_backup | default(false) | bool
+        - not (run_enable_restore | default(false) | bool)
+      changed_when: true
+
     - name: Restart node_exporter
       ansible.builtin.include_role:
         name: common

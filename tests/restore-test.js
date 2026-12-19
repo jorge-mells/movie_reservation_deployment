@@ -1,7 +1,13 @@
 // k6 script: seed the API with realistic data for backup/restore tests, or verify it after a restore.
 //
+// Seeding is idempotent by default: if the manifest already exists and its canary is still
+// present on the API, the run does nothing. Pass -e FORCE=1 to seed a new, separate run anyway
+// (the old manifest is kept as <manifest>.<old run id>.bak).
+//
 // Seed (writes seed-manifest.json):
 //   k6 run -e ADMIN_USER=... -e ADMIN_PASSWORD=... tests/seed.js
+// Seed a new run even though one exists:
+//   k6 run -e FORCE=1 -e ADMIN_USER=... -e ADMIN_PASSWORD=... tests/seed.js
 // Verify after a restore (reads the manifest):
 //   k6 run -e MODE=verify tests/seed.js
 //
@@ -16,8 +22,12 @@ import crypto from 'k6/crypto';
 import encoding from 'k6/encoding';
 
 const MODE = __ENV.MODE || 'seed';
+const FORCE = ['1', 'true', 'yes'].includes(String(__ENV.FORCE || '').toLowerCase());
 const BASE_URL = (__ENV.BASE_URL || 'https://api.jorgemells.com').replace(/\/$/, '');
-const MANIFEST = __ENV.MANIFEST || 'seed-manifest.json';
+// open() resolves relative paths from the script's folder, but handleSummary writes relative to the
+// current directory. Make the path absolute (from $PWD) so reading and writing hit the same file.
+const MANIFEST_ARG = __ENV.MANIFEST || 'seed-manifest.json';
+const MANIFEST = MANIFEST_ARG.startsWith('/') || !__ENV.PWD ? MANIFEST_ARG : `${__ENV.PWD}/${MANIFEST_ARG}`;
 const RUN_ID = __ENV.RUN_ID || new Date().toISOString().replace(/[-:.]/g, '').slice(0, 15) + 'Z';
 const PREFIX = `seed-${RUN_ID}`;
 
@@ -32,8 +42,19 @@ const GENRES = ['Action', 'Comedy', 'Drama', 'Horror', 'Sci-Fi', 'Animation', 'D
 const SHOWTIME_MS = 2 * 60 * 60 * 1000;
 const GAP_MS = 30 * 60 * 1000;
 
-// open() only works in the init context, so read the manifest here for verify mode
-const manifestIn = MODE === 'verify' ? JSON.parse(open(MANIFEST)) : null;
+// open() only works in the init context, so read the manifest here (both modes need it).
+// A missing file means "not seeded yet"; a corrupt one fails loudly instead of being overwritten.
+function readManifest() {
+  let raw;
+  try {
+    raw = open(MANIFEST);
+  } catch (_) {
+    return null;
+  }
+  return JSON.parse(raw);
+}
+const manifestIn = readManifest();
+if (MODE === 'verify' && !manifestIn) throw new Error(`${MANIFEST} not found: nothing to verify`);
 
 export const options = {
   vus: 1,
@@ -74,12 +95,36 @@ function login(path, username, password) {
   return must(http.post(`${BASE_URL}${path}`, { username, password }), `login as ${username}`).access_token;
 }
 
+// Is the manifest's canary user and reservation on the API? Shared by seed (idempotency) and verify.
+function canaryStatus(manifest) {
+  const { canary } = manifest;
+  const res = http.post(`${BASE_URL}/login`, { username: canary.username, password: canary.password });
+  if (!isOk(res)) return { loggedIn: false, found: false, status: res.status };
+  const reservations = http.get(`${BASE_URL}/users/me/reservations`, json(res.json().access_token));
+  const found = isOk(reservations) && reservations.json().some((x) => x.id === canary.reservation_id);
+  return { loggedIn: true, found, status: reservations.status };
+}
+
 // ---------- seed ----------
 
 function seed() {
+  if (manifestIn && !FORCE) {
+    if (manifestIn.base_url !== BASE_URL) {
+      fail(`${MANIFEST} belongs to ${manifestIn.base_url}, not ${BASE_URL}. Use another -e MANIFEST=..., or -e FORCE=1.`);
+    }
+    if (canaryStatus(manifestIn).found) {
+      console.log(`already seeded (run ${manifestIn.run_id}), nothing to do. Use -e FORCE=1 to seed a new run.`);
+      return null; // no setup data: handleSummary leaves the manifest untouched
+    }
+    fail(
+      `${MANIFEST} exists (run ${manifestIn.run_id}) but its canary is missing from ${BASE_URL}. ` +
+      'Run -e MODE=verify to investigate, or -e FORCE=1 to seed a new run.',
+    );
+  }
+
   if (!__ENV.ADMIN_USER || !__ENV.ADMIN_PASSWORD) fail('ADMIN_USER and ADMIN_PASSWORD must be set');
   const admin = json(login('/admin/login', __ENV.ADMIN_USER, __ENV.ADMIN_PASSWORD));
-  console.log(`run id: ${RUN_ID}`);
+  console.log(`run id: ${RUN_ID}${manifestIn ? ` (FORCE: replacing manifest of run ${manifestIn.run_id})` : ''}`);
 
   // theaters and their seats
   const theaters = {}; // theater id -> seat ids
@@ -183,16 +228,13 @@ function seed() {
 function verify() {
   const { canary, movie_names: movieNames } = manifestIn;
 
-  const res = http.post(`${BASE_URL}/login`, { username: canary.username, password: canary.password });
-  const loggedIn = check(res, { 'canary user can log in': isOk });
-  if (loggedIn) {
-    const reservations = http.get(`${BASE_URL}/users/me/reservations`, json(res.json().access_token));
-    const found = check(reservations, {
-      'canary reservation exists': (r) => isOk(r) && r.json().some((x) => x.id === canary.reservation_id),
-    });
-    console.log(found ? `canary reservation ${canary.reservation_id} present` : `canary reservation ${canary.reservation_id} MISSING`);
+  const status = canaryStatus(manifestIn);
+  check(status, { 'canary user can log in': (s) => s.loggedIn });
+  if (status.loggedIn) {
+    check(status, { 'canary reservation exists': (s) => s.found });
+    console.log(status.found ? `canary reservation ${canary.reservation_id} present` : `canary reservation ${canary.reservation_id} MISSING`);
   } else {
-    console.log(`canary user ${canary.username} cannot log in (HTTP ${res.status})`);
+    console.log(`canary user ${canary.username} cannot log in (HTTP ${status.status})`);
   }
 
   const movies = http.get(`${BASE_URL}/movies`);
@@ -214,7 +256,9 @@ export default function () {
 }
 
 export function handleSummary(data) {
-  if (MODE !== 'seed' || !data.setup_data) return {};
-  console.log(`manifest written to ${MANIFEST}`);
-  return { [MANIFEST]: JSON.stringify(data.setup_data, null, 2) };
+  if (MODE !== 'seed' || !data.setup_data) return {}; // skipped or failed: keep the existing manifest
+  const out = { [MANIFEST]: JSON.stringify(data.setup_data, null, 2) };
+  if (manifestIn) out[`${MANIFEST}.${manifestIn.run_id}.bak`] = JSON.stringify(manifestIn, null, 2);
+  console.log(`manifest written to ${MANIFEST}${manifestIn ? ` (previous run kept as ${MANIFEST}.${manifestIn.run_id}.bak)` : ''}`);
+  return out;
 }

@@ -4,7 +4,7 @@
 set -euo pipefail
 trap "echo 'error: Script failed: see failed command'" ERR
 
-command="${1:?please provide a command(provision/configure/restore/cleanup/smoke_test/stress_test/restore_test_setup)}"
+command="${1:?please provide a command(provision/configure/restore/cleanup/smoke_test/stress_test/restore_test)}"
 shift
 
 provision() {
@@ -43,9 +43,9 @@ stress_test() {
   K6_WEB_DASHBOARD=true k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" tests/stress-test.js
 }
 
-restore_test_setup() {
+restore_test() {
   printf "\n Setup restore test... \n"
-  k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" -e MODE="$3" tests/restore-test-setup.js
+  k6 run -e ADMIN_USER="$1" -e ADMIN_PASSWORD="$2" -e MODE="$3" tests/restore-test.js
 }
 
 cleanup() {
