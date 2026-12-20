@@ -114,6 +114,8 @@ A drill tests this runbook end to end; the seed must exist before the backup you
 4. Follow Steps 0–5. Step 3 includes the `verify` run.
 5. Stop the timer when Step 3 passes; that is the recovery time. Add a row to Drill history.
 
+Take screenshots as you go and save them to `docs/images/<date>-drill/` for the write-up in `docs/incidents/`: dashboards going to No data, the Discord alert firing and resolving, the provider console, the restore output, and the `verify` result.
+
 ## Known gaps
 
 These are not handled yet; each is a task to fix and then test in a drill.
@@ -131,4 +133,4 @@ These are not handled yet; each is a task to fix and then test in a drill.
 
 | Date | Scenario | Recovery time | Result and main findings |
 | --- | --- | --- | --- |
-| 2026-12-19 | Server deleted from the Hetzner console | About 1.5 h, including an interruption | Recovered, seeded data verified. Restore had never run on an empty server: database, app user, setup-script path and environment all had to be fixed. Same IP was reassigned, so the IP-change path stayed untested. |
+| [2026-12-19](../incidents/2026-12-19-dr-drill.md) | Server deleted from the Hetzner console | About 1.5 h, including an interruption | Recovered, seeded data verified. Restore had never run on an empty server: database, app user, setup-script path and environment all had to be fixed. Same IP was reassigned, so the IP-change path stayed untested. |

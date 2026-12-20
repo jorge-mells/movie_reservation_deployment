@@ -7,7 +7,7 @@ services:
       - "dbdata:/var/lib/mysql"
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Please provide the root password for the initial root setup}
-    oom_score_adj: 200 # NOTE: this is a fix for a crun/podman issue. remove it after sometime; retry the compose and if it works move on, otherwise just keep it. for more info, see scenarios.md
+    oom_score_adj: 200 # NOTE: this is a fix for a crun/podman issue. remove it after sometime; retry the compose and if it works move on, otherwise just keep it. for more info, see docs/known-issues.md
     healthcheck:
       test:
         [
