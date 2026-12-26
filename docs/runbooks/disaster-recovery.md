@@ -1,6 +1,6 @@
 # Runbook: recovering from server or database loss
 
-19\. Dez. 2026 · @George Mills
+19\. Dez. 2026 · @jorge-mells
 
 > **⚠️ NEVER RUN `./deploy.sh configure` DURING A RECOVERY.** It skips the restore and can overwrite your backups with an empty database. Use `./deploy.sh restore` only. The script does not guard against this yet (see Known gaps).
 
@@ -120,14 +120,14 @@ Take screenshots as you go and save them to `docs/images/<date>-drill/` for the 
 
 These are not handled yet; each is a task to fix and then test in a drill.
 
-| Gap | Risk | Current workaround |
-| --- | --- | --- |
-| `deploy.sh configure` is not guarded | Running it during a recovery skips the restore and can overwrite backups | The warnings in this runbook |
-| New public IP after `provision` is untested | DNS still points at the old IP; TLS certificates may fail to issue | Stop and handle DNS by hand |
-| Restore always uses the latest snapshot | A bad or unverified latest snapshot gets restored | Run the restore script by hand with an older snapshot (untested) |
-| Restore passes `.env.prod` to the db container through stdin | Values with `$`, quotes or spaces, or other read-only shell variables, can break it | Filters `UID`, `EUID` and `PPID`; marked as a hack in the script |
-| Restore does not recreate backup metrics | Backup alerts show NoData until the next backup | Manual backup in Step 4 |
-| Alerts describe a lost server as a failed backup | Misleading first page during an outage | Read `grafana_state_reason`; NoData means the metric is missing, not a failed backup |
+| Gap | Risk | Current workaround | Tracked in |
+| --- | --- | --- | --- |
+| `deploy.sh configure` is not guarded | Running it during a recovery skips the restore and can overwrite backups | The warnings in this runbook | [#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5) |
+| New public IP after `provision` is untested | DNS still points at the old IP; TLS certificates may fail to issue | Stop and handle DNS by hand | [#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5) |
+| Restore always uses the latest snapshot | A bad or unverified latest snapshot gets restored | Run the restore script by hand with an older snapshot (untested) | [#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5) |
+| Restore passes `.env.prod` to the db container through stdin | Values with `$`, quotes or spaces, or other read-only shell variables, can break it | Filters `UID`, `EUID` and `PPID`; marked as a hack in the script | [#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5) |
+| Restore does not recreate backup metrics | Backup alerts show NoData until the next backup | Manual backup in Step 4 | [#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5) |
+| Alerts describe a lost server as a failed backup | Misleading first page during an outage | Read `grafana_state_reason`; NoData means the metric is missing, not a failed backup | [#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5) |
 
 ## Drill history
 

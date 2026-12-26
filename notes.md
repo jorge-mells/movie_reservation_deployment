@@ -1,3 +1,7 @@
+# Notes
+
+> **Scratchpad.** These are my raw working notes: unpolished thoughts, half-finished ideas and things to look into, written quickly rather than well. Finished versions are moved into [`docs/`](docs/README.md), which is the place to read about this project.
+
 ### Important
 - do not run docker with --remove-orphans!!! that ends up deleting images you might not want deleted
 

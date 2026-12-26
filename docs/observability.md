@@ -29,7 +29,7 @@
 <!--
 - Discord contact point: how the webhook is provisioned and kept secret.
 - Each alert rule: what it checks, the threshold, `for`, and noDataState.
-- Why does a lost server show up as a "failed backup"? (see known-issues.md)
+- Why does a lost server show up as a "failed backup"? (see the runbook's known gaps)
 - Screenshot of an alert firing and resolving.
 -->
 

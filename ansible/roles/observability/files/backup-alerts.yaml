@@ -45,7 +45,7 @@ groups:
               expression: B
               conditions:
                 - evaluator: { type: lt, params: [2] }
-        noDataState: Alerting        # metric missing = something is broken
+        noDataState: NoData          # metric missing = server/exporter gone, not a failed backup; sends a separate DatasourceNoData alert
         execErrState: Error
         for: 0s                      # a failed backup is already a fact; alert at once
         notification_settings:
@@ -87,7 +87,7 @@ groups:
               expression: B
               conditions:
                 - evaluator: { type: gt, params: [93600] }   # 26 hours
-        noDataState: Alerting
+        noDataState: NoData          # see above
         execErrState: Error
         for: 15m
         notification_settings:

@@ -41,7 +41,7 @@ services:
       VIRTUAL_PORT: ${VIRTUAL_PORT:?Please provide service port}
       LETSENCRYPT_HOST: ${VIRTUAL_HOST:?Please provide service domain name} # NOTE: remove this to stop acme
       FORWARDED_ALLOW_IPS: "*"
-    oom_score_adj: 200 # NOTE: this is a fix for a crun/podman issue. remove it after sometime; retry the compose and if it works move on, otherwise just keep it. for more info, see docs/known-issues.md
+    oom_score_adj: 200 # NOTE: this is a fix for a crun/podman issue. remove it after sometime; retry the compose and if it works move on, otherwise just keep it. for more info, see https://github.com/jorge-mells/movie_reservation_deployment/issues/5
     healthcheck:
       test:
         [

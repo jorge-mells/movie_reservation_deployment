@@ -4,6 +4,8 @@ Infrastructure, deployment and operations for [movie_reservation_again](https://
 
 This is a personal project for learning DevOps by running a real service end to end: provisioning, deployment, monitoring, backups, and recovering when things break.
 
+> **Status:** the deployment pipeline is under active development. Expect changes, and see the [issue tracker](https://github.com/jorge-mells/movie_reservation_deployment/issues) for what is still open.
+
 ## Highlights
 
 - **Infrastructure as code:** Terraform creates the servers, private network, firewall and backup bucket. Ansible configures everything on the servers, from OS hardening to the running application.
@@ -18,7 +20,7 @@ This is a personal project for learning DevOps by running a real service end to 
   - TLS from Let's Encrypt;
   - a CI deploy key restricted to a single command;
   - secrets pulled from a password manager at deploy time, never committed.
-- **Written-down operations:** a [runbook](docs/runbooks/disaster-recovery.md), incident write-ups, design decisions and known issues live in [`docs/`](docs/).
+- **Written-down operations:** a [runbook](docs/runbooks/disaster-recovery.md), incident write-ups and design decisions live in [`docs/`](docs/).
 
 ## Architecture
 
@@ -104,7 +106,7 @@ To deploy your own copy, start with these files:
 ├── ansible/         # site.yml and roles: security, backup, run, observability, podman-exporter, common
 ├── compose/         # apps/ (one Compose project per server), shared/ (proxy, database), scripts/
 ├── tests/           # k6 smoke, stress and restore tests
-└── docs/            # architecture, runbooks, incidents, decisions, known issues
+└── docs/            # architecture, runbooks, incidents, decisions
 ```
 
 ## Documentation
@@ -115,11 +117,11 @@ Start at [docs/README.md](docs/README.md). The most useful pages:
 - [Disaster recovery runbook](docs/runbooks/disaster-recovery.md)
 - [Drill write-up, 2026-12-19](docs/incidents/2026-12-19-dr-drill.md)
 - [Design decisions](docs/decisions.md)
-- [Known issues](docs/known-issues.md)
+- [Open issues](https://github.com/jorge-mells/movie_reservation_deployment/issues)
 
 ## Limitations
 
-Known limitations and open issues, with workarounds, are tracked in [docs/known-issues.md](docs/known-issues.md).
+Known limitations and planned work are tracked as GitHub issues, for the [deployment](https://github.com/jorge-mells/movie_reservation_deployment/issues) and for the [application](https://github.com/jorge-mells/movie_reservation_again/issues).
 
 ---
 

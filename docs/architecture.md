@@ -42,7 +42,7 @@ The Compose configuration lives in `compose/`, split into per-server projects in
 
 `apps/monitoring.yaml` defines the observability server. Its data is ephemeral: `otel-lgtm` has no persistent volume, so stored metrics, logs and traces are lost when the container is recreated. Configuration that must survive (the collector config, dashboards and alert rules) is bind-mounted from files that Ansible deploys.
 
-The database and reverse proxy are used by both servers, so they are defined once in `shared/` and pulled into each project with `extends`. The database stores its data in the `dbdata` named volume. A separate `db_backup` service, placed behind the `backup` profile so it never starts with the rest of the stack, is run on demand by resticprofile to dump the database.
+The reverse proxy is used by both servers and the database is also run on its own by the backup and restore scripts, so both are defined once in `shared/` and pulled into the projects that need them with `extends`. The database stores its data in the `dbdata` named volume. A separate `db_backup` service, placed behind the `backup` profile so it never starts with the rest of the stack, is run on demand by resticprofile to dump the database.
 
 ## Infrastructure (Terraform)
 
@@ -56,19 +56,47 @@ Backups are stored in a private bucket in Hetzner Object Storage (S3-compatible)
 
 Terraform passes server details to Ansible through inventory resources (`ansible_host`, `ansible_group`), which Ansible reads with the `cloud.terraform` inventory plugin. Terraform state is currently stored locally. The plan is to move it to an S3 backend so that deployments can run from GitHub Actions.
 
-A libvirt module (`terraform/libvirt/`) provisions equivalent VMs locally. Provisioning works, but the Ansible configuration is not maintained for it, so a full local deployment may fail (see [known issues](known-issues.md)).
+A libvirt module (`terraform/libvirt/`) provisions equivalent VMs locally. Provisioning works, but the Ansible configuration is not maintained for it, so a full local deployment may fail (see [deployment#5](https://github.com/jorge-mells/movie_reservation_deployment/issues/5)).
 
 ## Configuration (Ansible)
 
-<!--
-- site.yml flow: preflight → pre_tasks → roles → post_tasks.
-- One line per role: security, backup, run, node_exporter, podman-exporter, observability, common.
-- How do per-server settings and dynamic env vars get into .env.prod?
--->
+Each server is configured by running the `ansible/site.yml` playbook. Per-server settings live in `ansible/inventory/group_vars/terraform.yml`, under the `servers` key.
+
+Environment variables come from two places. Static values are set per server in `run_env`. Values that are generated, secret or shared between servers (such as the collector's private IP) are defined once in the `pre_tasks` of `site.yml`, and each server opts into the ones it needs by listing them in `dynamic_env`. The two are merged and written to that server's `.env.prod`.
+
+Servers are matched to their settings by position: the first host in the inventory gets `servers.0`, the second gets `servers.1`, and so on. This relies on the inventory order staying the same (see [decisions](decisions.md#servers-identified-by-position-not-by-role) for why, and its limits).
+
+Most of the work is done by roles. The `pre_tasks` and `post_tasks` prepare the host for them and finish what they set up:
+
+- **`pre_tasks`:** build the environment, allow unprivileged processes to bind to port 80, generate node_exporter's TLS certificate.
+- **`post_tasks`:** open firewall ports, fix certificate permissions, take an initial backup, restart node_exporter.
+
+Up to seven roles run against a server, depending on its feature flags:
+
+| Role | What it does |
+|---|---|
+| `security` | Hardens the server for the internet: system and automatic security updates, Fail2ban for SSH, firewalld. |
+| `backup` | Installs restic and resticprofile, schedules database backups to the S3-compatible bucket, and installs the restore script. Application server only. |
+| `run` | Creates DNS records so each service is reachable at its domain name, installs Podman and Docker Compose, deploys the server's Compose project (restoring the database first if requested), and sets up GitHub-based continuous deployment where enabled. |
+| `prometheus.prometheus.node_exporter` | External role from the Prometheus community collection. Installs node_exporter for host metrics, with TLS and basic auth. |
+| `podman-exporter` | Installs prometheus-podman-exporter for per-container metrics. |
+| `observability` | Provisions Grafana dashboards and alerting (Discord contact point and backup alert rules). Monitoring server only. |
+| `common` | Shared tasks used by other roles, such as restarting a service and verifying it came up. |
 
 ## Secrets
 
-<!--
-- Where each secret comes from (pass, Bitwarden, gh) and where it ends up on the server.
-- What is never committed, and how is that enforced? (.gitignore entries)
--->
+Secrets are kept out of the repository and pulled in at deploy time from sources on the operator's machine:
+
+- **`pass`:** passwords for the database, admin user, Grafana, node_exporter and the restic repository.
+- **Bitwarden (`bw`):** API credentials, namely the Hetzner token and the Object Storage keys.
+- **`gh`:** the GitHub token, used to configure continuous deployment.
+- **`ansible/inventory/group_vars/all/secret.yml`:** other private values, such as the Discord webhook. This file is gitignored; `secret.yml.example` shows its structure.
+
+Ansible reads `pass`, Bitwarden and `gh` through the `pipe` lookup plugin, and Terraform reads Bitwarden through `external` data sources.
+
+On the servers, secrets end up in files readable only by the deploy user:
+- **`.env.prod` (mode 0600):** Compose passes these values to the containers as environment variables.
+- **resticprofile's `secrets.env` (mode 0600).**
+- **Grafana's alerting configuration:** holds the Discord webhook.
+
+Passing secrets to containers as environment variables is a deliberate trade-off (see [decisions](decisions.md#secrets-pulled-from-password-managers-at-deploy-time)).

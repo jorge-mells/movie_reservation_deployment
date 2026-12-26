@@ -19,7 +19,7 @@ sed -i "s|^IMAGE=.*|IMAGE=${app_image}|" "$env_file"
 compose -f {{ backup_compose_dest }}/{{ backup_compose_db_file }} \
   up -d --wait {{ backup_db_service_name }}
 
-# FIX: this is a bit hacky bro. think of a better way to do this later but first make it work
+# FIX: this is a bit hacky and potentially insecure(env vars) bro. think of a better way to do this later but first make it work
 { echo 'set -a'; grep -vE '^(UID|EUID|PPID)=' {{ backup_compose_dest }}/.env.prod; echo 'set +a'; cat {{ backup_compose_dest }}/{{ backup_db_init_path }}; } \
   | compose -f {{ backup_compose_dest }}/{{ backup_compose_db_file }} \
   run --rm --no-deps -T --entrypoint sh {{ backup_db_service_name }} -s
